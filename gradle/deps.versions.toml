@@ -10,7 +10,7 @@ logbackVer = "1.6.8"
 
 kotlinVer = "2.4.21"
 junitVer = "6.1.3"
-mockkVer = "1.14.12"
+mockkVer = "1.14.13"
 kotestVer = "6.1.1"
 jimfsVer = "1.3.2"
 picocliVer = "4.7.7"
