@@ -55,7 +55,6 @@ internal object ConfigMapper {
             baseReportDir = deltaCoverageTask.reportsDir.asFile.get().absolutePath
             html = ReportConfig {
                 outputFileName = "html"
-                deltaCoverageTask.reports.get().html.get()
                 enabled = deltaCoverageTask.reports.get().html.get()
             }
             xml = ReportConfig {

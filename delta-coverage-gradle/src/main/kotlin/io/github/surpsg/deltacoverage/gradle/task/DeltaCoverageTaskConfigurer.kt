@@ -3,6 +3,7 @@ package io.github.surpsg.deltacoverage.gradle.task
 import io.github.gwkit.coverjet.gradle.task.CovAgentProperties
 import io.github.surpsg.deltacoverage.gradle.DeltaCoverageConfiguration
 import io.github.surpsg.deltacoverage.gradle.DeltaCoveragePlugin.Companion.log
+import io.github.surpsg.deltacoverage.gradle.coverageReportsDir
 import io.github.surpsg.deltacoverage.gradle.sources.SourceType
 import io.github.surpsg.deltacoverage.gradle.sources.SourcesResolver
 import org.gradle.api.Project
@@ -23,14 +24,29 @@ internal object DeltaCoverageTaskConfigurer {
 
     fun configure(
         view: String,
-        deltaCoverageConfig: DeltaCoverageConfiguration,
+        config: DeltaCoverageConfiguration,
         deltaCoverageTask: DeltaCoverageTask,
     ) = with(deltaCoverageTask) {
         log.info("Configuring {}...", deltaCoverageTask)
         viewName.set(view)
-        deltaCoverageConfigProperty.set(deltaCoverageConfig)
+        applyBasicConfig(view, config)
         configureDependencies()
-        applySourcesInputs(view, deltaCoverageConfig)
+        applySourcesInputs(view, config)
+    }
+
+    private fun DeltaCoverageTask.applyBasicConfig(
+        view: String,
+        config: DeltaCoverageConfiguration,
+    ) {
+        deltaCoverageConfig.set(config)
+        coverageEngine.set(config.coverage.engine)
+        diffSource.set(config.diffSource)
+        reports.set(config.reportConfiguration)
+        reportsDir.set(project.coverageReportsDir(config))
+        excludeClasses.addAll(config.excludeClasses)
+        config.reportViews.findByName(view)?.let {
+            violationRules.set(it.violationRules)
+        }
     }
 
     private fun DeltaCoverageTask.configureDependencies() = project.allprojects { proj ->
@@ -70,12 +86,8 @@ internal object DeltaCoverageTaskConfigurer {
         config: DeltaCoverageConfiguration,
     ): Provider<ViewSources> {
         val contextBuilder = SourcesResolver.Context.Builder.newBuilder(project, project.objects, config)
-        return if (viewName == AGGREGATED_REPORT_VIEW_NAME) {
-            project.buildAggregatedViewSources(config, contextBuilder)
-        } else {
-            provider {
-                buildViewSources(viewName, contextBuilder)
-            }
+        return provider {
+            buildViewSources(viewName, contextBuilder)
         }
     }
 
@@ -89,29 +101,6 @@ internal object DeltaCoverageTaskConfigurer {
         classesRoots = resolveSource(viewName, contextBuilder, SourceType.CLASSES_ROOTS),
         coverageBinaries = resolveSource(viewName, contextBuilder, SourceType.COVERAGE_BINARIES)
     )
-
-    private fun Project.buildAggregatedViewSources(
-        config: DeltaCoverageConfiguration,
-        contextBuilder: SourcesResolver.Context.Builder,
-    ): Provider<ViewSources> {
-        val seedProvider = provider {
-            ViewSources(
-                viewName = AGGREGATED_REPORT_VIEW_NAME,
-                sources = files(),
-                classes = files(),
-                classesRoots = files(),
-                coverageBinaries = files(),
-            )
-        }
-        return config.reportViews
-            .asSequence()
-            .filter { it.name != AGGREGATED_REPORT_VIEW_NAME }
-            .fold(seedProvider) { accProvider, view ->
-                accProvider.map { acc ->
-                    acc + buildViewSources(view.name, contextBuilder)
-                }
-            }
-    }
 
     private fun resolveSource(
         viewName: String,
@@ -128,14 +117,5 @@ internal object DeltaCoverageTaskConfigurer {
         val classes: FileCollection,
         val classesRoots: FileCollection,
         val coverageBinaries: FileCollection,
-    ) {
-
-        operator fun plus(other: ViewSources): ViewSources = ViewSources(
-            viewName = viewName,
-            sources = sources + other.sources,
-            classes = classes + other.classes,
-            classesRoots = classesRoots + other.classesRoots,
-            coverageBinaries = coverageBinaries + other.coverageBinaries,
-        )
-    }
+    )
 }

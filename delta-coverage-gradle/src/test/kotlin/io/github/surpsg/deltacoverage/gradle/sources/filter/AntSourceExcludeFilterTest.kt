@@ -1,7 +1,5 @@
 package io.github.surpsg.deltacoverage.gradle.sources.filter
 
-import io.github.surpsg.deltacoverage.gradle.sources.SourceType
-import io.github.surpsg.deltacoverage.gradle.sources.SourcesResolver
 import io.github.surpsg.deltacoverage.gradle.unittest.testJavaProject
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -23,11 +21,7 @@ internal class AntSourceExcludeFilterTest {
 
         val emptyFilters = AntSourceExcludeFilter(emptyList())
 
-        val inputSource = SourceFilter.InputSource(
-            project.files(*expectedFiles),
-            SourcesResolver.Provider.DELTA_COVERAGE,
-            SourceType.SOURCES
-        )
+        val inputSource: FileCollection = project.files(*expectedFiles)
 
         // WHEN
         val actualFilteredFiles: FileCollection = emptyFilters.filter(inputSource)
@@ -63,11 +57,7 @@ internal class AntSourceExcludeFilterTest {
             it.createNewFile()
         }
 
-        val inputSource = SourceFilter.InputSource(
-            originSources,
-            SourcesResolver.Provider.DELTA_COVERAGE,
-            SourceType.SOURCES
-        )
+        val inputSource: FileCollection = originSources
 
         // WHEN
         val actualFilteredFiles: FileCollection = excludeFilters.filter(inputSource)

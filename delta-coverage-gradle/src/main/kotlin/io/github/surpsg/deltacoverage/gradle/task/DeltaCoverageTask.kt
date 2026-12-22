@@ -3,11 +3,15 @@ package io.github.surpsg.deltacoverage.gradle.task
 import io.github.surpsg.deltacoverage.config.DeltaCoverageConfig
 import io.github.surpsg.deltacoverage.diff.DiffSource
 import io.github.surpsg.deltacoverage.gradle.CoverageEngine
+import io.github.surpsg.deltacoverage.gradle.DeltaCoverageConfiguration
+import io.github.surpsg.deltacoverage.gradle.DiffSourceConfiguration
 import io.github.surpsg.deltacoverage.gradle.ReportsConfiguration
 import io.github.surpsg.deltacoverage.gradle.ViolationRules
 import io.github.surpsg.deltacoverage.gradle.config.ConfigMapper
 import io.github.surpsg.deltacoverage.gradle.sources.filter.ClassesFilter
 import io.github.surpsg.deltacoverage.gradle.task.internal.GradleReportGenerator
+import io.github.surpsg.deltacoverage.gradle.task.internal.ResolvedViewSources
+import io.github.surpsg.deltacoverage.gradle.task.internal.ViewExplainReportGenerator
 import io.github.surpsg.deltacoverage.report.DeltaReportFacadeFactory
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
@@ -72,17 +76,28 @@ open class DeltaCoverageTask @Inject constructor(
 
     @Nested
     val violationRules: Property<ViolationRules> = objectFactory.property(ViolationRules::class.java)
+        .convention(objectFactory.newInstance(ViolationRules::class.java))
+
+    @Nested
+    val diffSource: Property<DiffSourceConfiguration> = objectFactory.property(DiffSourceConfiguration::class.java)
+
+    /**
+     * Whole plugin configuration. Used by the explain report only.
+     */
+    @get:Internal
+    internal val deltaCoverageConfig: Property<DeltaCoverageConfiguration> =
+        objectFactory.property(DeltaCoverageConfiguration::class.java)
 
     @Nested
     val reports: Property<ReportsConfiguration> = objectFactory.property(ReportsConfiguration::class.java)
-//
-//    @get:Input
-//    val explainEnabled: Property<Boolean> = objectFactory.property(Boolean::class.java)
-//        .convention(project.hasProperty(EXPLAIN_PROPERTY))
-//
-//    @get:Input
-//    val explainOnlyEnabled: Property<Boolean> = objectFactory.property(Boolean::class.java)
-//        .convention(project.hasProperty(EXPLAIN_ONLY_PROPERTY))
+
+    @get:Input
+    val explainEnabled: Property<Boolean> = objectFactory.property(Boolean::class.java)
+        .convention(project.hasProperty(EXPLAIN_PROPERTY))
+
+    @get:Input
+    val explainOnlyEnabled: Property<Boolean> = objectFactory.property(Boolean::class.java)
+        .convention(project.hasProperty(EXPLAIN_ONLY_PROPERTY))
 
     @get:OutputDirectory
     val reportsDir: DirectoryProperty = objectFactory.directoryProperty()
@@ -95,29 +110,33 @@ open class DeltaCoverageTask @Inject constructor(
     @TaskAction
     fun executeAction() {
         sequenceOf(
-//            explainReport(),
+            explainReport(),
             coverageReportsGenerator(),
         ).forEach(GradleReportGenerator::generateReport)
     }
 
-//    private fun explainReport(): GradleReportGenerator =
-//        if (explainEnabled.get() || explainOnlyEnabled.get()) {
-//            ViewExplainReportGenerator(
-//                view = viewName.get(),
-//                outputDir = reportsDir.asFile.get(),
-//                gradleConfig = deltaCoverageConfigProperty.get(),
-//                rootProject = project.rootProject,
-//                resolvedSources = ResolvedViewSources(
-//                    sources = sourcesFiles.get().files,
-//                    classes = classesFiles.get().files,
-//                    coverageBinaries = coverageBinaryFiles.get().files,
-//                )
-//            )
-//        } else {
-//            GradleReportGenerator.NOOP
-//        }
+    private fun explainReport(): GradleReportGenerator =
+        if (explainEnabled.get() || explainOnlyEnabled.get()) {
+            ViewExplainReportGenerator(
+                view = viewName.get(),
+                outputDir = reportsDir.asFile.get(),
+                gradleConfig = deltaCoverageConfig.get(),
+                rootProject = project.rootProject,
+                resolvedSources = ResolvedViewSources(
+                    sources = sourcesFiles.get().files,
+                    classes = classesFiles.get().files,
+                    coverageBinaries = coverageBinaryFiles.get().files,
+                )
+            )
+        } else {
+            GradleReportGenerator.NOOP
+        }
 
     private fun coverageReportsGenerator(): GradleReportGenerator {
+        if (explainOnlyEnabled.get()) {
+            return GradleReportGenerator.NOOP
+        }
+
         return object : GradleReportGenerator {
             val diffSource: DiffSource = obtainDiffSource(reportsDir.asFile.get())
 
@@ -136,8 +155,7 @@ open class DeltaCoverageTask @Inject constructor(
         reportDir: File,
     ): DiffSource = ConfigMapper.convertToDiffSource(
         rootProjectDirProperty,
-        TODO(),
-//        gradleCoverageConfig.diffSource,
+        diffSource.get(),
     ).apply {
         val savedFile = saveDiffTo(reportDir)
         log.info("Diff content saved to file://{}", savedFile.absolutePath)
@@ -148,8 +166,7 @@ open class DeltaCoverageTask @Inject constructor(
         classesRoots: FileCollection,
     ): DeltaCoverageConfig = ConfigMapper.buildCoreConfig(
         deltaCoverageTask = this,
-        diffSource = diffSource, // todo
-
+        diffSource = diffSource,
         excludeClassesPatterns = excludeClasses.get().toSet(),
         classesRoots = classesRoots.files,
         classesFiles = ClassesFilter.build {
