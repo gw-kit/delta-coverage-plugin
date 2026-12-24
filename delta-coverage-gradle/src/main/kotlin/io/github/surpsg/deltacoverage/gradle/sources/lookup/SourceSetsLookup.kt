@@ -1,6 +1,8 @@
 package io.github.surpsg.deltacoverage.gradle.sources.lookup
 
 import io.github.surpsg.deltacoverage.gradle.sources.lookup.SourceSetsLookup.AutoDetectedSources.Companion.newAutoDetectedSourceSets
+import io.github.surpsg.deltacoverage.gradle.utils.MAIN_SOURCE_SET
+import io.github.surpsg.deltacoverage.gradle.utils.mainSourceSet
 import org.gradle.api.Project
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.model.ObjectFactory
@@ -19,9 +21,8 @@ internal class SourceSetsLookup {
 
     private fun obtainSourcesSets(project: Project): AutoDetectedSources {
         val newSourceSets = project.objects.newAutoDetectedSourceSets()
-        val sourceSetContainer: SourceSetContainer? = project.extensions.findByType(SourceSetContainer::class.java)
-        return if (sourceSetContainer != null) {
-            val mainSourceSet: SourceSet = sourceSetContainer.getByName(MAIN_SOURCE_SET)
+        val mainSourceSet: SourceSet? = project.mainSourceSet
+        return if (mainSourceSet != null) {
             newSourceSets.apply {
                 allSources.from(mainSourceSet.allJava.srcDirs)
                 allClasses.from(mainSourceSet.output)
@@ -52,9 +53,5 @@ internal class SourceSetsLookup {
                 fileCollection(),
             )
         }
-    }
-
-    internal companion object {
-        const val MAIN_SOURCE_SET = "main"
     }
 }

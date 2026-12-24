@@ -4,12 +4,14 @@ import io.github.gwkit.coverjet.gradle.task.CovAgentProperties
 import io.github.surpsg.deltacoverage.gradle.CoverageEngine
 import io.github.surpsg.deltacoverage.gradle.DeltaCoverageConfiguration
 import org.gradle.api.Project
+import org.gradle.api.artifacts.ConfigurablePublishArtifact
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.attributes.AttributeContainer
 import org.gradle.api.attributes.Category
 import org.gradle.api.file.FileCollection
 import org.gradle.api.plugins.JavaPlugin
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.SourceSet
 import org.gradle.api.tasks.testing.Test
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
@@ -18,9 +20,9 @@ import java.io.File
 /**
  * Shares coverage data of each project with the root project through Gradle variants.
  */
-internal object CoverageVariants {
+internal object CoverageVariants { // bad object name: CoverageArtifactsConfigurations maybe better
 
-    private const val BUCKET = "deltaCoverageAggregation"
+    private const val BUCKET = "deltaCoverageAggregation" // todo bad const name
     private const val CATEGORY = "delta-coverage"
 
     private val ELEMENT: Attribute<String> = Attribute.of("io.github.gwkit.deltacoverage.element", String::class.java)
@@ -39,34 +41,56 @@ internal object CoverageVariants {
     /**
      * Publishes sources and class directories of the project and registers the project for aggregation.
      */
-    fun publishSources(project: Project, mainSourceSet: SourceSet) {
-        project.consumable("deltaCoverageSourcesElements", Element.SOURCES) { configuration ->
-            configuration.outgoing.artifacts(
-                project.provider { mainSourceSet.allJava.srcDirs }
-            )
-        }
-        project.consumable("deltaCoverageClassesElements", Element.CLASSES) { configuration ->
-            configuration.outgoing.artifacts(
-                project.provider { mainSourceSet.output.classesDirs.files }
-            ) { artifact ->
-                artifact.builtBy(project.tasks.named(JavaPlugin.CLASSES_TASK_NAME))
-            }
-        }
-        project.rootProject.bucket().dependencies.add(
-            project.rootProject.dependencies.create(project.rootProject.project(project.path))
+    fun declareSources(project: Project, mainSourceSet: SourceSet) {
+        project.declareConfiguration(
+            Element.SOURCES,
+            { mainSourceSet.allJava.srcDirs },
         )
+
+        project.declareConfiguration(
+            Element.CLASSES,
+            { mainSourceSet.output.classesDirs.files },
+        ) { artifact ->
+            artifact.builtBy(project.tasks.named(JavaPlugin.CLASSES_TASK_NAME))
+        }
+
+        // Will get back later to this
+//        project.rootProject.bucket().dependencies.add(
+//            project.rootProject.dependencies.create(project.rootProject.project(project.path))
+//        )
     }
 
     /**
      * Publishes coverage binaries of the view. The artifacts have no task dependencies to not trigger tests.
      */
-    fun publishBinaries(project: Project, viewName: String, config: DeltaCoverageConfiguration) {
-        project.consumable("deltaCoverageBinariesElements${viewName.capitalized()}", Element.BINARIES, viewName) {
+    fun declareBinaries(project: Project, viewName: String, config: DeltaCoverageConfiguration) {
+        val elementType = Element.BINARIES
+        val configurationName: String = configurationName(elementType, viewName)
+        project.declareConfiguration(
+            Element.BINARIES,
+            { coverageBinaries(project, viewName, config.coverage.engine.get()) },
+        )
+
+        project.createConsumableConfiguration(configurationName, elementType, viewName) {
             it.outgoing.artifacts(
                 project.provider { coverageBinaries(project, viewName, config.coverage.engine.get()) }
             )
         }
-        project.rootProject.resolvable(Element.BINARIES, viewName)
+        project.rootProject.resolvable(elementType, viewName)
+    }
+
+    private fun Project.declareConfiguration(
+        eleementType: Element,
+        artifactsSupplier: () -> Iterable<File>,
+        configureArtifacts: (ConfigurablePublishArtifact) -> Unit = {},
+    ) {
+        val sourcesConfigurationName: String = configurationName(eleementType)
+        project.createConsumableConfiguration(sourcesConfigurationName, eleementType) { configuration ->
+            configuration.outgoing.artifacts(
+                provider { artifactsSupplier() },
+                configureArtifacts,
+            )
+        }
     }
 
     fun sources(root: Project): FileCollection = root.resolvable(Element.SOURCES).lenientFiles()
@@ -98,7 +122,13 @@ internal object CoverageVariants {
         }
     }
 
-    private fun Project.consumable(
+    private fun configurationName(elementType: Element, viewName: String? = null): String {
+        val type = elementType.name.lowercase().capitalized()
+        val nameSuffix = viewName.orEmpty().capitalized()
+        return "deltaCoverage${type}Elements${nameSuffix}"
+    }
+
+    private fun Project.createConsumableConfiguration(
         name: String,
         element: Element,
         viewName: String? = null,

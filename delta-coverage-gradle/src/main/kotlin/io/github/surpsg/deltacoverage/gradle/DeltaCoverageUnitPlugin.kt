@@ -8,16 +8,14 @@ import io.github.surpsg.deltacoverage.gradle.DeltaCoveragePlugin.Companion.DELTA
 import io.github.surpsg.deltacoverage.gradle.DeltaCoveragePlugin.Companion.DELTA_COVERAGE_TASK
 import io.github.surpsg.deltacoverage.gradle.DeltaCoveragePlugin.Companion.GIT_DIFF_TASK
 import io.github.surpsg.deltacoverage.gradle.DeltaCoveragePlugin.Companion.viewLifecycleTask
-import io.github.surpsg.deltacoverage.gradle.sources.lookup.SourceSetsLookup.Companion.MAIN_SOURCE_SET
 import io.github.surpsg.deltacoverage.gradle.task.DeltaCoverageTask
+import io.github.surpsg.deltacoverage.gradle.utils.mainSourceSet
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.file.FileCollection
 import org.gradle.api.plugins.JavaPlugin
-import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.SourceSet
-import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.testing.Test
 import org.slf4j.Logger
@@ -31,6 +29,11 @@ internal open class DeltaCoverageUnitPlugin : Plugin<Project> {
     )
 
     override fun apply(project: Project) = project.pluginManager.withPlugin("java") {
+        // TODO new instructions. i'm refactoring the code, so don't care about compilation and correctness. I need to create a DeltaCovarageUnitConfig
+        //uration. The idea - we have kind of parant configuration in the root and we have subproject configuration.
+        // they very similar by content. But in scope of a particular subproject it require limited data comparing
+        // to the parant configuration. the idea to create kind of hierarchy of configurations, each subproject creates
+        // it's own configuration populated from the root one
         project.rootProject.extensions.configure<DeltaCoverageConfiguration>(DELTA_COVERAGE_REPORT_EXTENSION) { conf ->
             project.setupProjectViews(conf)
         }
@@ -39,18 +42,17 @@ internal open class DeltaCoverageUnitPlugin : Plugin<Project> {
     private fun Project.setupProjectViews(config: DeltaCoverageConfiguration) {
         val projectLifecycle = lifecycleTask(DELTA_COVERAGE_TASK, "Runs all delta coverage tasks of the project")
         rootProject.tasks.named(DELTA_COVERAGE_ALL_TASK) { it.dependsOn(projectLifecycle) }
+
         val classesTask: TaskProvider<Task> = tasks.named(JavaPlugin.CLASSES_TASK_NAME)
-        val mainSourceSet: List<SourceSet> = listOfNotNull(
-            project.extensions.findByType(SourceSetContainer::class.java)?.getByName(MAIN_SOURCE_SET)
-        )
-        mainSourceSet.forEach { CoverageVariants.publishSources(project, it) }
+        val mainSourceSet: List<SourceSet> = listOfNotNull(project.mainSourceSet)
+        mainSourceSet.forEach { CoverageVariants.declareSources(project, it) }
         orderAggregatedTaskAfterTests()
         // TODO: it's automatic views
         tasks.withType(Test::class.java) { task ->
-            CoverageVariants.publishBinaries(project, task.name, config)
+            CoverageVariants.declareBinaries(project, task.name, config)
             task.createDeltaCoverageTask(config, classesTask, mainSourceSet)
         }
-        // TODO: it's manual views:
+        // TODO: it's manual views: later, when i ask
     }
 
     private fun Project.orderAggregatedTaskAfterTests() {
@@ -67,6 +69,10 @@ internal open class DeltaCoverageUnitPlugin : Plugin<Project> {
         classesTask: TaskProvider<Task>,
         mainSourceSet: List<SourceSet>,
     ) {
+        // TODO: create org.gradle.api.artifacts.Configuration for the view:
+        // the configuration should have binary coverage files.
+        // deltaCoverage<View> task consumes the configuration
+
         val testTask = this
         val viewName = testTask.name
         val taskName = DELTA_COVERAGE_TASK + viewName.capitalize()
@@ -76,9 +82,9 @@ internal open class DeltaCoverageUnitPlugin : Plugin<Project> {
             }
             // Configure dependencies
             deltaTask.dependsOn(classesTask)
-            deltaTask.dependsOn(project.rootProject.tasks.named(GIT_DIFF_TASK))
+            deltaTask.dependsOn(project.rootProject.tasks.named(GIT_DIFF_TASK)) // todo: must depends on artifact. jgit should be generated in the same gitDiff task by strategy: native, jgit
             MUST_RUN_AFTER_DEPS.forEach { taskType ->
-                deltaTask.mustRunAfter(project.tasks.withType(taskType))
+                deltaTask.mustRunAfter(project.tasks.withType(taskType)) // todo: must run after corresponding test task. custom views is open question, decide later when i ask
             }
 
             // Basic config
@@ -113,9 +119,11 @@ internal open class DeltaCoverageUnitPlugin : Plugin<Project> {
         config: DeltaCoverageConfiguration,
         mainSourceSet: List<SourceSet>,
         coverageBinaries: FileCollection,
+
     ) {
+        val maybeView = config.maybeView(viewName)
         coverageBinaryFiles.set(
-            config.maybeView(viewName)?.coverageBinaryFiles ?: coverageBinaries
+            maybeView?.coverageBinaryFiles ?: coverageBinaries
         )
         sourcesFiles.set(
             config.sources ?: project.files(mainSourceSet.flatMap { it.allJava.srcDirs })
@@ -126,7 +134,7 @@ internal open class DeltaCoverageUnitPlugin : Plugin<Project> {
         classesFiles.set(
             config.classesDirs ?: project.files(mainSourceSet.flatMap { it.output })
         )
-        config.maybeView(viewName)?.let {
+        maybeView?.let {
             includeClasses.addAll(it.includeClasses)
             excludeClasses.addAll(it.excludeClasses)
         }

@@ -8,6 +8,7 @@ import io.github.surpsg.deltacoverage.gradle.task.DeltaCoverageTask
 import io.github.surpsg.deltacoverage.gradle.task.DeltaCoverageTaskConfigurer
 import io.github.surpsg.deltacoverage.gradle.task.NativeGitDiffTask
 import io.github.surpsg.deltacoverage.gradle.utils.deltaCoverageConfig
+import io.github.surpsg.deltacoverage.gradle.utils.withDeltaCoverageConfig
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.Task
@@ -28,17 +29,18 @@ open class DeltaCoveragePlugin : Plugin<Project> {
             DeltaCoverageConfiguration::class.java,
             objects,
         )
-        CoverageEngineAutoApply().applyEngine(project)
 
         val nativeGitDiffTask: TaskProvider<NativeGitDiffTask> = createNativeGitDiffTask()
-        CoverageVariants.prepareRoot(this)
+        applyPluginAllProjects()
+
+//        CoverageVariants.prepareRoot(this)
+
+        autoRegisterReportViews()
+
         val allLifecycle = lifecycleTask(DELTA_COVERAGE_ALL_TASK, "Runs all delta coverage tasks of the build")
         val aggregatedTask = registerAggregatedTask(nativeGitDiffTask)
         allLifecycle.configure { it.dependsOn(aggregatedTask) }
         lifecycleTask(DELTA_COVERAGE_TASK, "Runs all delta coverage tasks of the project")
-
-        autoRegisterReportViews()
-        allprojects { it.pluginManager.apply(DeltaCoverageUnitPlugin::class.java) }
 
         afterEvaluate {
             // Views declared in the DSL with own coverage binaries have no test task
@@ -46,6 +48,15 @@ open class DeltaCoveragePlugin : Plugin<Project> {
                 .filter { view -> view.name != DeltaCoverageTaskConfigurer.AGGREGATED_REPORT_VIEW_NAME }
                 .filter { view -> view.name !in registeredViews && view.coverageBinaryFiles != null }
                 .forEach { view -> createManualViewTask(view.name, nativeGitDiffTask) }
+        }
+    }
+
+    private fun Project.applyPluginAllProjects() = withDeltaCoverageConfig { config ->
+        allprojects { proj ->
+            proj.pluginManager.withPlugin("java") {
+                CoverageEngineAutoApply.applyEngine(config.coverage, proj)
+                proj.pluginManager.apply(DeltaCoverageUnitPlugin::class.java)
+            }
         }
     }
 

@@ -2,33 +2,26 @@ package io.github.surpsg.deltacoverage.gradle.autoapply
 
 import io.github.surpsg.deltacoverage.gradle.CoverageEngine
 import io.github.surpsg.deltacoverage.gradle.Coverage
-import io.github.surpsg.deltacoverage.gradle.utils.deltaCoverageConfig
 import org.gradle.api.Project
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
-internal class CoverageEngineAutoApply {
+internal object CoverageEngineAutoApply {
 
     fun applyEngine(
+        coverageConfiguration: Coverage,
         project: Project,
-    ) = project.afterEvaluate { thisProject ->
-        val coverageConfiguration: Coverage = project.deltaCoverageConfig.coverage
+    ) {
         if (coverageConfiguration.autoApplyPlugin.get()) {
-            thisProject.autoApplyCoverageEngine(coverageConfiguration.engine.get())
+            val pluginId: String = pluginIdByEngine(coverageConfiguration.engine.get())
+            project.plugins.apply(pluginId)
+            log.info("Auto-applied {} plugin to project '{}'", pluginId, project.name)
         }
     }
 
-    private fun Project.autoApplyCoverageEngine(engine: CoverageEngine) {
-        val pluginId: String = when (engine) {
-            CoverageEngine.JACOCO -> JACOCO_PLUGIN_ID
-            CoverageEngine.INTELLIJ -> COVER_JET_PLUGIN_ID
-        }
-        allprojects { proj ->
-            log.info("Auto-applying {} plugin to project '{}'", pluginId, proj.name)
-            proj.plugins.withId("java") {
-                proj.plugins.apply(pluginId)
-            }
-        }
+    private fun pluginIdByEngine(engine: CoverageEngine): String = when (engine) {
+        CoverageEngine.JACOCO -> JACOCO_PLUGIN_ID
+        CoverageEngine.INTELLIJ -> COVER_JET_PLUGIN_ID
     }
 
     companion object {
