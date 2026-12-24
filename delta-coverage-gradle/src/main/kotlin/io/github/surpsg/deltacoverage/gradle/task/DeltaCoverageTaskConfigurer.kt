@@ -1,26 +1,19 @@
 package io.github.surpsg.deltacoverage.gradle.task
 
-import io.github.gwkit.coverjet.gradle.task.CovAgentProperties
 import io.github.surpsg.deltacoverage.gradle.DeltaCoverageConfiguration
 import io.github.surpsg.deltacoverage.gradle.DeltaCoveragePlugin.Companion.log
+import io.github.surpsg.deltacoverage.gradle.DeltaCoverageUnitPlugin.Companion.MUST_RUN_AFTER_DEPS
 import io.github.surpsg.deltacoverage.gradle.coverageReportsDir
 import io.github.surpsg.deltacoverage.gradle.sources.SourceType
 import io.github.surpsg.deltacoverage.gradle.sources.SourcesResolver
 import org.gradle.api.Project
-import org.gradle.api.Task
 import org.gradle.api.file.FileCollection
 import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.provider.Provider
-import org.gradle.api.tasks.testing.Test
 
 internal object DeltaCoverageTaskConfigurer {
 
     const val AGGREGATED_REPORT_VIEW_NAME = "aggregated"
-
-    private val MUST_RUN_AFTER_DEPS: List<Class<out Task>> = listOf(
-        Test::class.java,
-        CovAgentProperties::class.java,
-    )
 
     fun configure(
         view: String,

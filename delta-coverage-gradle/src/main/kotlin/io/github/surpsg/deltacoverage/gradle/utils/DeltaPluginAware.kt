@@ -7,8 +7,3 @@ internal val Project.deltaCoverageConfig: DeltaCoverageConfiguration
     get() = extensions.getByType(
         DeltaCoverageConfiguration::class.java
     )
-
-internal fun Project.withDeltaCoverageConfig(action: (DeltaCoverageConfiguration) -> Unit) =
-    rootProject.extensions.configure(DeltaCoverageConfiguration::class.java) {
-        action(it)
-    }

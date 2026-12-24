@@ -2,7 +2,7 @@ package io.github.surpsg.deltacoverage.gradle.aggregation
 
 import io.github.gwkit.coverjet.gradle.task.CovAgentProperties
 import io.github.surpsg.deltacoverage.gradle.CoverageEngine
-import io.github.surpsg.deltacoverage.gradle.DeltaCoverageConfiguration
+import io.github.surpsg.deltacoverage.gradle.DeltaCoverageNames.Configurations
 import org.gradle.api.Project
 import org.gradle.api.artifacts.ConfigurablePublishArtifact
 import org.gradle.api.artifacts.Configuration
@@ -22,13 +22,16 @@ import java.io.File
  */
 internal object CoverageVariants { // bad object name: CoverageArtifactsConfigurations maybe better
 
-    private const val BUCKET = "deltaCoverageAggregation" // todo bad const name
     private const val CATEGORY = "delta-coverage"
 
     private val ELEMENT: Attribute<String> = Attribute.of("io.github.gwkit.deltacoverage.element", String::class.java)
     private val VIEW: Attribute<String> = Attribute.of("io.github.gwkit.deltacoverage.view", String::class.java)
 
-    private enum class Element { SOURCES, CLASSES, BINARIES }
+    private enum class Element {
+        SOURCES, CLASSES, BINARIES;
+
+        val id: String get() = name.lowercase()
+    }
 
     /**
      * Creates configurations that must exist before the aggregated task is configured.
@@ -61,31 +64,33 @@ internal object CoverageVariants { // bad object name: CoverageArtifactsConfigur
     }
 
     /**
-     * Publishes coverage binaries of the view. The artifacts have no task dependencies to not trigger tests.
+     * Publishes coverage binaries of the view and returns them.
+     * The artifacts have no task dependencies to not trigger tests.
      */
-    fun declareBinaries(project: Project, viewName: String, config: DeltaCoverageConfiguration) {
-        val elementType = Element.BINARIES
-        val configurationName: String = configurationName(elementType, viewName)
-        project.declareConfiguration(
-            Element.BINARIES,
-            { coverageBinaries(project, viewName, config.coverage.engine.get()) },
-        )
-
-        project.createConsumableConfiguration(configurationName, elementType, viewName) {
+    fun declareBinaries(project: Project, viewName: String, engine: Provider<CoverageEngine>): FileCollection {
+        val configurationName: String = Configurations.elements(Element.BINARIES.id, viewName)
+        val elements = project.createConsumableConfiguration(configurationName, Element.BINARIES, viewName) {
             it.outgoing.artifacts(
-                project.provider { coverageBinaries(project, viewName, config.coverage.engine.get()) }
+                project.provider { coverageBinaries(project, viewName, engine.get()) }
             )
         }
-        project.rootProject.resolvable(elementType, viewName)
+        return elements.allArtifacts.files
+    }
+
+    /**
+     * Creates the configuration that resolves binaries of the view in the root project.
+     */
+    fun declareRootBinaries(root: Project, viewName: String) {
+        root.resolvable(Element.BINARIES, viewName)
     }
 
     private fun Project.declareConfiguration(
-        eleementType: Element,
+        elementType: Element,
         artifactsSupplier: () -> Iterable<File>,
         configureArtifacts: (ConfigurablePublishArtifact) -> Unit = {},
     ) {
-        val sourcesConfigurationName: String = configurationName(eleementType)
-        project.createConsumableConfiguration(sourcesConfigurationName, eleementType) { configuration ->
+        val configurationName: String = Configurations.elements(elementType.id)
+        project.createConsumableConfiguration(configurationName, elementType) { configuration ->
             configuration.outgoing.artifacts(
                 provider { artifactsSupplier() },
                 configureArtifacts,
@@ -99,7 +104,7 @@ internal object CoverageVariants { // bad object name: CoverageArtifactsConfigur
 
     // a view that has no test tasks has no published binaries
     fun binaries(root: Project, viewName: String): FileCollection = root.configurations
-        .findByName(resolvableName(Element.BINARIES, viewName))
+        .findByName(Configurations.resolvable(Element.BINARIES.id, viewName))
         ?.lenientFiles()
         ?: root.files()
 
@@ -122,36 +127,26 @@ internal object CoverageVariants { // bad object name: CoverageArtifactsConfigur
         }
     }
 
-    private fun configurationName(elementType: Element, viewName: String? = null): String {
-        val type = elementType.name.lowercase().capitalized()
-        val nameSuffix = viewName.orEmpty().capitalized()
-        return "deltaCoverage${type}Elements${nameSuffix}"
-    }
-
     private fun Project.createConsumableConfiguration(
         name: String,
         element: Element,
         viewName: String? = null,
         configure: (Configuration) -> Unit,
-    ) {
-        if (configurations.findByName(name) != null) {
-            return
-        }
-        val configuration = configurations.create(name)
+    ): Configuration = configurations.findByName(name) ?: configurations.create(name).also { configuration ->
         configuration.isCanBeConsumed = true
         configuration.isCanBeResolved = false
         configuration.attributes.applyAttributes(this, element, viewName)
         configure(configuration)
     }
 
-    private fun Project.bucket(): Configuration = configurations.findByName(BUCKET)
-        ?: configurations.create(BUCKET) {
+    private fun Project.bucket(): Configuration = configurations.findByName(Configurations.AGGREGATION_BUCKET)
+        ?: configurations.create(Configurations.AGGREGATION_BUCKET) {
             it.isCanBeConsumed = false
             it.isCanBeResolved = false
         }
 
     private fun Project.resolvable(element: Element, viewName: String? = null): Configuration {
-        val name = resolvableName(element, viewName)
+        val name = Configurations.resolvable(element.id, viewName)
         return configurations.findByName(name) ?: configurations.create(name).also { configuration ->
             configuration.isCanBeConsumed = false
             configuration.isCanBeResolved = true
@@ -159,9 +154,6 @@ internal object CoverageVariants { // bad object name: CoverageArtifactsConfigur
             configuration.attributes.applyAttributes(this, element, viewName)
         }
     }
-
-    private fun resolvableName(element: Element, viewName: String?): String =
-        BUCKET + element.name.lowercase().capitalized() + viewName.orEmpty().capitalized()
 
     private fun AttributeContainer.applyAttributes(project: Project, element: Element, viewName: String?) {
         attribute(Category.CATEGORY_ATTRIBUTE, project.objects.named(Category::class.java, CATEGORY))
@@ -173,6 +165,4 @@ internal object CoverageVariants { // bad object name: CoverageArtifactsConfigur
     private fun Configuration.lenientFiles(): FileCollection = incoming
         .artifactView { it.lenient(true) }
         .files
-
-    private fun String.capitalized(): String = replaceFirstChar(Char::uppercaseChar)
 }

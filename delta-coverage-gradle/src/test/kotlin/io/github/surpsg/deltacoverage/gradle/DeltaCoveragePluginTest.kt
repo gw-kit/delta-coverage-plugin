@@ -1,5 +1,6 @@
 package io.github.surpsg.deltacoverage.gradle
 
+import io.github.surpsg.deltacoverage.gradle.DeltaCoverageNames.Tasks
 import io.github.surpsg.deltacoverage.gradle.task.DeltaCoverageTask
 import io.github.surpsg.deltacoverage.gradle.task.NativeGitDiffTask
 import io.github.surpsg.deltacoverage.gradle.unittest.applyDeltaCoveragePlugin
@@ -9,8 +10,8 @@ import io.github.surpsg.deltacoverage.gradle.unittest.testJavaProject
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
-import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -150,7 +151,7 @@ class DeltaCoveragePluginTest {
         }
 
         // WHEN // THEN
-        proj.tasks.findByName(DeltaCoveragePlugin.GIT_DIFF_TASK)
+        proj.tasks.findByName(Tasks.GIT_DIFF)
             .shouldBeInstanceOf<NativeGitDiffTask>()
 
         // AND THEN

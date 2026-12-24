@@ -1,5 +1,7 @@
 package io.github.surpsg.deltacoverage.gradle
 
+import io.github.surpsg.deltacoverage.gradle.DeltaCoverageNames.DELTA_COVERAGE_REPORT_EXTENSION
+import io.github.surpsg.deltacoverage.gradle.DeltaCoverageNames.Tasks
 import io.github.surpsg.deltacoverage.gradle.aggregation.AggregatedTaskConfigurer
 import io.github.surpsg.deltacoverage.gradle.aggregation.CoverageVariants
 import io.github.surpsg.deltacoverage.gradle.autoapply.CoverageEngineAutoApply
@@ -8,7 +10,6 @@ import io.github.surpsg.deltacoverage.gradle.task.DeltaCoverageTask
 import io.github.surpsg.deltacoverage.gradle.task.DeltaCoverageTaskConfigurer
 import io.github.surpsg.deltacoverage.gradle.task.NativeGitDiffTask
 import io.github.surpsg.deltacoverage.gradle.utils.deltaCoverageConfig
-import io.github.surpsg.deltacoverage.gradle.utils.withDeltaCoverageConfig
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.Task
@@ -31,16 +32,18 @@ open class DeltaCoveragePlugin : Plugin<Project> {
         )
 
         val nativeGitDiffTask: TaskProvider<NativeGitDiffTask> = createNativeGitDiffTask()
-        applyPluginAllProjects()
 
-//        CoverageVariants.prepareRoot(this)
+        CoverageVariants.prepareRoot(this)
 
         autoRegisterReportViews()
 
-        val allLifecycle = lifecycleTask(DELTA_COVERAGE_ALL_TASK, "Runs all delta coverage tasks of the build")
+        val allLifecycle = lifecycleTask(Tasks.DELTA_COVERAGE_ALL, "Runs all delta coverage tasks of the build")
         val aggregatedTask = registerAggregatedTask(nativeGitDiffTask)
         allLifecycle.configure { it.dependsOn(aggregatedTask) }
-        lifecycleTask(DELTA_COVERAGE_TASK, "Runs all delta coverage tasks of the project")
+        lifecycleTask(Tasks.DELTA_COVERAGE_LIFECYCLE, "Runs all delta coverage tasks of the project")
+
+        // wires units into the root tasks, so they have to be registered already
+        UnitProjectsWiring.wire(this)
 
         afterEvaluate {
             // Views declared in the DSL with own coverage binaries have no test task
@@ -51,21 +54,12 @@ open class DeltaCoveragePlugin : Plugin<Project> {
         }
     }
 
-    private fun Project.applyPluginAllProjects() = withDeltaCoverageConfig { config ->
-        allprojects { proj ->
-            proj.pluginManager.withPlugin("java") {
-                CoverageEngineAutoApply.applyEngine(config.coverage, proj)
-                proj.pluginManager.apply(DeltaCoverageUnitPlugin::class.java)
-            }
-        }
-    }
-
     private fun Project.registerAggregatedTask(
         nativeGitDiffTask: TaskProvider<NativeGitDiffTask>,
     ): TaskProvider<DeltaCoverageTask> {
         val config: DeltaCoverageConfiguration = deltaCoverageConfig
         val enabled: Provider<Boolean> = provider { isAggregationEnabled(config) }
-        return tasks.register(DELTA_COVERAGE_AGGREGATED_TASK, DeltaCoverageTask::class.java) { task ->
+        return tasks.register(Tasks.DELTA_COVERAGE_AGGREGATED, DeltaCoverageTask::class.java) { task ->
             AggregatedTaskConfigurer.configure(this, config, task)
             task.dependsOn(nativeGitDiffTask)
             task.onlyIf { enabled.get() }
@@ -91,7 +85,7 @@ open class DeltaCoveragePlugin : Plugin<Project> {
         deltaTask.dependsOn(nativeGitDiffTask)
 
         viewLifecycleTask(viewName).configure { it.dependsOn(deltaTask) }
-        tasks.named(DELTA_COVERAGE_ALL_TASK) { it.dependsOn(deltaTask) }
+        tasks.named(Tasks.DELTA_COVERAGE_ALL) { it.dependsOn(deltaTask) }
         config.projectViews.add("$path:$viewName")
     }
 
@@ -112,7 +106,7 @@ open class DeltaCoveragePlugin : Plugin<Project> {
         viewName: String,
         config: DeltaCoverageConfiguration,
     ): DeltaCoverageTask {
-        val taskName: String = DELTA_COVERAGE_TASK + viewName.capitalize()
+        val taskName: String = Tasks.view(viewName)
         return project.tasks.create(taskName, DeltaCoverageTask::class.java) { deltaCoverageTask ->
             DeltaCoverageTaskConfigurer.configure(viewName, config, deltaCoverageTask)
             deltaCoverageTask.onlyIf {
@@ -122,7 +116,7 @@ open class DeltaCoveragePlugin : Plugin<Project> {
     }
 
     private fun Project.createNativeGitDiffTask(): TaskProvider<NativeGitDiffTask> {
-        return tasks.register(GIT_DIFF_TASK, NativeGitDiffTask::class.java) { gitDiffTask ->
+        return tasks.register(Tasks.GIT_DIFF, NativeGitDiffTask::class.java) { gitDiffTask ->
             gitDiffTask.enabled = project.deltaCoverageConfig.diffSource.git.useNativeGit.get()
 
             val diffSource = deltaCoverageConfig.diffSource
@@ -135,14 +129,8 @@ open class DeltaCoveragePlugin : Plugin<Project> {
     private fun ReportView.isEnabled(): Boolean = enabled.getOrElse(true)
 
     companion object {
-        const val DELTA_COVERAGE_REPORT_EXTENSION = "deltaCoverageReport"
-        const val DELTA_COVERAGE_TASK = "deltaCoverage"
-        const val DELTA_COVERAGE_ALL_TASK = "${DELTA_COVERAGE_TASK}All"
-        const val DELTA_COVERAGE_AGGREGATED_TASK = "${DELTA_COVERAGE_TASK}Aggregated"
-        const val GIT_DIFF_TASK = "gitDiff"
-
         internal fun Project.viewLifecycleTask(viewName: String): TaskProvider<Task> = lifecycleTask(
-            DELTA_COVERAGE_ALL_TASK + viewName.replaceFirstChar(Char::uppercaseChar),
+            Tasks.allView(viewName),
             "Runs delta coverage of the '$viewName' view in all projects",
         )
 

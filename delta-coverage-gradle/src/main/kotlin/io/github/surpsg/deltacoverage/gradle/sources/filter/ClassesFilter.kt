@@ -15,7 +15,7 @@ internal fun interface ClassesFilter {
 
     class FilterBuilder {
 
-        private val NOOP_FILTER: ClassesFilter = ClassesFilter { it }
+        private val noopFilter: ClassesFilter = ClassesFilter { it }
 
         private val includeFilters: MutableSet<String> = mutableSetOf()
 
@@ -30,7 +30,7 @@ internal fun interface ClassesFilter {
         }
 
         internal fun build(): ClassesFilter = listOfNotNull(
-            includeFilters.nonEmptyOrNull()?.let(::AntSourceIncludeFilter) ?: NOOP_FILTER,
+            includeFilters.nonEmptyOrNull()?.let(::AntSourceIncludeFilter) ?: noopFilter,
             excludeFilters.nonEmptyOrNull()?.let(::AntSourceExcludeFilter),
         ).let(::CompositeFilter)
 
