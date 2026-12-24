@@ -2,7 +2,8 @@ package io.github.surpsg.deltacoverage.gradle.sources
 
 import io.github.surpsg.deltacoverage.gradle.CoverageEngine
 import io.github.surpsg.deltacoverage.gradle.DeltaCoverageConfiguration
-import io.github.surpsg.deltacoverage.gradle.sources.filter.SourceFilter
+import io.github.surpsg.deltacoverage.gradle.ReportView
+import io.github.surpsg.deltacoverage.gradle.sources.filter.ClassesFilter
 import io.github.surpsg.deltacoverage.gradle.sources.lookup.SourcesAutoLookup
 import org.gradle.api.Project
 import org.gradle.api.file.FileCollection
@@ -39,18 +40,22 @@ internal object SourcesResolver {
                 sourceType.resourceName(provider),
                 provider.pluginName
             )
-            obtainFilterSource(context, provider, resolvedSources)
+            filterSources(context, resolvedSources)
         }
     }
 
-    private fun obtainFilterSource(
+    private fun filterSources(
         context: Context,
-        provider: Provider,
         resolvedSources: FileCollection
     ): FileCollection {
-        val sourcesToFilter = SourceFilter.InputSource(resolvedSources, provider, context.sourceType)
-        return SourceFilter.build(context.viewName, context.config, context.sourceType)
-            .filter(sourcesToFilter)
+        if (context.sourceType != SourceType.CLASSES) {
+            return resolvedSources
+        }
+        val view: ReportView = context.config.reportViews.getByName(context.viewName)
+        return ClassesFilter.build {
+            include(view.includeClasses.get())
+            exclude(context.config.excludeClasses.get() + view.excludeClasses.get())
+        }.filter(resolvedSources)
     }
 
     private fun throwMissedConfigurationException(

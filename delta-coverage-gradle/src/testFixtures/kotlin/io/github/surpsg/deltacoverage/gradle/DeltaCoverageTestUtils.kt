@@ -2,7 +2,7 @@ package io.github.surpsg.deltacoverage.gradle
 
 import io.github.gwkit.gradleprobe.gradlerunner.runTask
 import io.github.gwkit.gradleprobe.gradlerunner.runTaskAndFail
-import io.github.surpsg.deltacoverage.gradle.DeltaCoveragePlugin.Companion.DELTA_COVERAGE_TASK
+import io.github.surpsg.deltacoverage.gradle.DeltaCoverageNames.Tasks
 import io.github.surpsg.deltacoverage.gradle.task.DeltaCoverageTaskConfigurer
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.comparables.shouldBeEqualComparingTo
@@ -14,9 +14,10 @@ import org.gradle.testkit.runner.TaskOutcome
 
 const val TEST_VIEW = TEST_TASK_NAME
 const val AGGREGATED_VIEW = DeltaCoverageTaskConfigurer.AGGREGATED_REPORT_VIEW_NAME
+const val DELTA_COVERAGE_TASK_NAME = Tasks.DELTA_COVERAGE_LIFECYCLE
 
 fun String.deltaCoverageTask(): TaskName = TaskName(
-    name = ":$DELTA_COVERAGE_TASK${this.replaceFirstChar { it.uppercase() }}",
+    name = ":${Tasks.DELTA_COVERAGE_LIFECYCLE}${this.replaceFirstChar { it.uppercase() }}",
 )
 
 fun GradleRunner.runDeltaCoverageTask(printLogs: Boolean = false, vararg gradleArgs: String): BuildResult {
@@ -24,7 +25,7 @@ fun GradleRunner.runDeltaCoverageTask(printLogs: Boolean = false, vararg gradleA
     return runTask(*composedGradleArgs)
         .apply { printLogs(printLogs) }
         .assertTaskStatusEqualsTo(
-            TaskName(":$DELTA_COVERAGE_TASK"),
+            TaskName(":${Tasks.DELTA_COVERAGE_LIFECYCLE}"),
             TaskOutcome.SUCCESS
         )
 }
@@ -36,7 +37,7 @@ fun GradleRunner.runDeltaCoverageTaskAndFail(printLogs: Boolean = false, vararg 
 }
 
 private fun composeGradleArgs(vararg gradleArgs: String): Array<String> {
-    return arrayOf(TEST_TASK_NAME, DELTA_COVERAGE_TASK) + gradleArgs
+    return arrayOf(TEST_TASK_NAME, Tasks.DELTA_COVERAGE_LIFECYCLE) + gradleArgs
 }
 
 private fun BuildResult.printLogs(enabled: Boolean) {

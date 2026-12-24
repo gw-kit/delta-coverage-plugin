@@ -47,7 +47,7 @@ class DeltaCoverageTaskTest {
         }
 
         // WHEN
-        project.tasks.withType(DeltaCoverageTask::class.java).forEach { task ->
+        project.tasks.withType(DeltaCoverageTask::class.java).toList().forEach { task ->
             task.executeAction()
         }
 
@@ -146,7 +146,7 @@ class DeltaCoverageTaskTest {
             val testTask = project.tasks.withType(DeltaCoverageTask::class.java)
                 .first { it.viewName.get() == "test" }
             testTask.explainOnlyEnabled.set(true)
-            testTask.getOutputDir().mkdirs()
+            testTask.reportsDir.get().asFile.mkdirs()
 
             // WHEN
             testTask.executeAction()

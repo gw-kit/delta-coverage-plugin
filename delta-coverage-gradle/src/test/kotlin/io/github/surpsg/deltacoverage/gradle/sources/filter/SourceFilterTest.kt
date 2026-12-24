@@ -2,13 +2,12 @@ package io.github.surpsg.deltacoverage.gradle.sources.filter
 
 import io.github.surpsg.deltacoverage.gradle.DeltaCoverageConfiguration
 import io.github.surpsg.deltacoverage.gradle.dsl.view.view
-import io.github.surpsg.deltacoverage.gradle.sources.SourceType
-import io.github.surpsg.deltacoverage.gradle.sources.SourcesResolver
 import io.github.surpsg.deltacoverage.gradle.unittest.applyDeltaCoveragePlugin
 import io.github.surpsg.deltacoverage.gradle.unittest.testJavaProject
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSingleElement
+import org.gradle.api.Project
 import org.gradle.api.file.FileCollection
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -44,20 +43,10 @@ class SourceFilterTest {
             it.createNewFile()
         }
 
-        val actualFilters: SourceFilter = SourceFilter.build(
-            viewName,
-            proj.extensions.getByType(DeltaCoverageConfiguration::class.java),
-            SourceType.CLASSES
-        )
+        val actualFilters: ClassesFilter = proj.classesFilter(viewName)
 
         // WHEN
-        val actualFilteredFiles: FileCollection = actualFilters.filter(
-            SourceFilter.InputSource(
-                originSources,
-                SourcesResolver.Provider.DELTA_COVERAGE,
-                SourceType.CLASSES
-            )
-        )
+        val actualFilteredFiles: FileCollection = actualFilters.filter(originSources)
 
         // THEN
         assertSoftly(actualFilteredFiles) {
@@ -92,24 +81,23 @@ class SourceFilterTest {
             it.createNewFile()
         }
 
-        val actualFilters: SourceFilter = SourceFilter.build(
-            viewName,
-            proj.extensions.getByType(DeltaCoverageConfiguration::class.java),
-            SourceType.CLASSES
-        )
+        val actualFilters: ClassesFilter = proj.classesFilter(viewName)
 
         // WHEN
-        val actualFilteredFiles: FileCollection = actualFilters.filter(
-            SourceFilter.InputSource(
-                originSources,
-                SourcesResolver.Provider.DELTA_COVERAGE,
-                SourceType.CLASSES
-            )
-        )
+        val actualFilteredFiles: FileCollection = actualFilters.filter(originSources)
 
         // THEN
         assertSoftly(actualFilteredFiles) {
             map { file -> file.name } shouldContainExactlyInAnyOrder expectedFiles
+        }
+    }
+
+    private fun Project.classesFilter(viewName: String): ClassesFilter {
+        val config = extensions.getByType(DeltaCoverageConfiguration::class.java)
+        val view = config.reportViews.getByName(viewName)
+        return ClassesFilter.build {
+            include(view.includeClasses.get())
+            exclude(config.excludeClasses.get() + view.excludeClasses.get())
         }
     }
 

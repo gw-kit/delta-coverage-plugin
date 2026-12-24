@@ -16,6 +16,7 @@ import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
@@ -62,6 +63,12 @@ open class DeltaCoverageConfiguration @Inject constructor(
         }.apply {
             view(DeltaCoverageTaskConfigurer.AGGREGATED_REPORT_VIEW_NAME)
         }
+
+    /**
+     * Every '<project path>:<view name>' pair that has a coverage calculation.
+     */
+    @get:Internal
+    internal val projectViews: SetProperty<String> = objectFactory.setProperty(String::class.java)
 
     fun coverage(action: Action<in Coverage>): Unit = action.execute(coverage)
 

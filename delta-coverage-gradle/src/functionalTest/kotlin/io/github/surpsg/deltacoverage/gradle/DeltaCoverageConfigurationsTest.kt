@@ -7,7 +7,6 @@ import io.github.gwkit.gradleprobe.gradlerunner.runTaskAndFail
 import io.github.gwkit.gradleprobe.junit.GradlePluginTest
 import io.github.gwkit.gradleprobe.junit.GradleRunnerInstance
 import io.github.gwkit.gradleprobe.junit.ProjectFile
-import io.github.surpsg.deltacoverage.gradle.DeltaCoveragePlugin.Companion.DELTA_COVERAGE_TASK
 import org.gradle.api.plugins.JavaPlugin.TEST_TASK_NAME
 import org.gradle.testkit.runner.GradleRunner
 import org.junit.jupiter.api.BeforeEach
@@ -54,7 +53,7 @@ class DeltaCoverageConfigurationsTest {
 
         // WHEN // THEN
         gradleRunner
-            .runTaskAndFail(TEST_TASK_NAME, DELTA_COVERAGE_TASK)
+            .runTaskAndFail(TEST_TASK_NAME, DELTA_COVERAGE_TASK_NAME)
             .assertOutputContainsStrings("'deltaCoverageReport.${sourceName}' file collection is empty.")
     }
 
@@ -111,7 +110,7 @@ class DeltaCoverageConfigurationsTest {
         )
 
         // WHEN
-        gradleRunner.runTask(DELTA_COVERAGE_TASK, "--dry-run")
+        gradleRunner.runTask(DELTA_COVERAGE_TASK_NAME, "--dry-run")
             .assertOutputContainsStrings(
                 "':deltaCoverage'",
                 "':deltaCoverageTest'",
